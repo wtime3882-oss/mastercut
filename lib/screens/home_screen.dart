@@ -98,7 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF161B22),
-        title: const Text('Mastecut Cloud Server URL'),
+        title: const Text('MasterCut Cloud Server URL'),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.url,
@@ -130,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Mastecut',
+          'MasterCut',
           style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.4),
         ),
         actions: [
@@ -288,19 +288,39 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildTemplatesTab() {
-    final presets = [
-      ('Reels Vivid Boost', '9:16', 'vivid'),
-      ('Classic B&W Story', '9:16', 'bw'),
-      ('Warm Travel Vlog', '16:9', 'warm'),
-      ('Square Clean Cut', '1:1', 'none'),
+    const List<Map<String, String>> presets = [
+      {'name': 'Reels Vivid Boost', 'ratio': '9:16', 'filter': 'vivid'},
+      {'name': 'Classic B&W Story', 'ratio': '9:16', 'filter': 'bw'},
+      {'name': 'Warm Travel Vlog', 'ratio': '16:9', 'filter': 'warm'},
+      {'name': 'Square Clean Cut', 'ratio': '1:1', 'filter': 'none'},
     ];
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: presets.length,
       itemBuilder: (_, i) {
         final item = presets[i];
+                final name = item['name'] ?? 'Template';
+        final ratio = item['ratio'] ?? '9:16';
+        final filter = item['filter'] ?? 'none';
         return Card(
           color: const Color(0xFF161B22),
           margin: const EdgeInsets.only(bottom: 12),
           child: ListTile(
-            
+            leading: const Icon(Icons.auto_fix_high, color: Color(0xFF06B6D4)),
+            title: Text(
+              name,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text('Ratio: $ratio • Filter: ${filter.toUpperCase()}'),
+            trailing: FilledButton(
+              onPressed: _loading
+                  ? null
+                  : () => _createNewProject(aspect: ratio, filter: filter),
+              child: const Text('Use'),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
