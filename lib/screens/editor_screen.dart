@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
@@ -20,6 +21,7 @@ class _EditorScreenState extends State<EditorScreen> {
   VideoPlayerController? _controller;
   int _selectedClipIndex = 0;
   bool _exporting = false;
+  bool _uploadingAudio = false;
   bool _showAdjust = false;
   String? _exportUrl;
 
@@ -85,6 +87,48 @@ class _EditorScreenState extends State<EditorScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Add clip failed: $e')),
       );
+    }
+  }
+
+  Future<void> _addAudioTrack() async {
+    if (_uploadingAudio) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(type: FileType.audio);
+      if (result == null || result.files.isEmpty || !mounted) return;
+      final file = result.files.first;
+      final path = file.path;
+      if (path == null || path.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Audio file path nahi mila.')),
+        );
+        return;
+      }
+
+      setState(() => _uploadingAudio = true);
+      final uploaded = await _api.uploadMedia(path, kind: 'audio');
+      final playheadSec =
+          (_controller?.value.position.inMilliseconds ?? 0) / 1000.0;
+      if (!mounted) return;
+      setState(() {
+        widget.project.audioTracks.add(
+          AudioTrackItem(
+            id: 'aud_${DateTime.now().millisecondsSinceEpoch}',
+            serverFilename: uploaded.filename,
+            title: file.name,
+            category: 'music',
+            timelineOffsetSec: playheadSec < 0 ? 0.0 : playheadSec,
+            volume: 0.8,
+          ),
+        );
+      });
+      await _api.saveProject(widget.project);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Audio add failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _uploadingAudio = false);
     }
   }
 
@@ -303,7 +347,7 @@ class _EditorScreenState extends State<EditorScreen> {
                         : Icons.play_circle,
                     size: 32,
                   ),
-                                    onPressed: () {
+                  onPressed: () {
                     final c = _controller;
                     if (c == null || !c.value.isInitialized) return;
                     setState(() {
@@ -345,7 +389,8 @@ class _EditorScreenState extends State<EditorScreen> {
                       color: const Color(0xFF1F2937),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: selected ? const Color(0xFF06B6D4) : Colors.white24,
+                        color:
+                            selected ? const Color(0xFF06B6D4) : Colors.white24,
                         width: selected ? 2.5 : 1,
                       ),
                     ),
@@ -374,6 +419,40 @@ class _EditorScreenState extends State<EditorScreen> {
               },
             ),
           ),
+          if (widget.project.audioTracks.isNotEmpty)
+            SizedBox(
+              height: 40,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: widget.project.audioTracks.length,
+                itemBuilder: (_, idx) {
+                  final track = widget.project.audioTracks[idx];
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InputChip(
+                      avatar: Icon(
+                        track.muted ? Icons.music_off : Icons.music_note,
+                        size: 16,
+                      ),
+                      label: Text(
+                        track.title,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onPressed: () {
+                        setState(() => track.muted = !track.muted);
+                        _api.saveProject(widget.project);
+                      },
+                      onDeleted: () {
+                        setState(() => widget.project.audioTracks.removeAt(idx));
+                        _api.saveProject(widget.project);
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
           if (_showAdjust)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -384,14 +463,16 @@ class _EditorScreenState extends State<EditorScreen> {
                     min: 0.5,
                     max: 2.0,
                     value: widget.project.contrast,
-                    onChanged: (v) => setState(() => widget.project.contrast = v),
+                    onChanged: (v) =>
+                        setState(() => widget.project.contrast = v),
                   ),
                   _MiniSlider(
                     label: 'Saturation',
                     min: 0.0,
                     max: 2.0,
                     value: widget.project.saturation,
-                    onChanged: (v) => setState(() => widget.project.saturation = v),
+                    onChanged: (v) =>
+                        setState(() => widget.project.saturation = v),
                   ),
                 ],
               ),
@@ -428,6 +509,11 @@ class _EditorScreenState extends State<EditorScreen> {
                       icon: Icons.delete_outline,
                       label: 'Delete',
                       onTap: _deleteSelectedClip,
+                    ),
+                    _ToolBtn(
+                      icon: Icons.library_music,
+                      label: _uploadingAudio ? 'Loading' : 'Audio',
+                      onTap: _addAudioTrack,
                     ),
                     _ToolBtn(
                       icon: Icons.title,
