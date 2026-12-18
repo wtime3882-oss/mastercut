@@ -22,16 +22,16 @@ jobs:
         with:
           channel: stable
           cache: true
-
       - name: Configure Google Maven Central mirror
         run: |
           mkdir -p ~/.gradle/init.d
           cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
-          allprojects {
-            repositories {
-              maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }     
-              google()
-              mavenCentral()
+          gradle.beforeSettings { settings ->
+            settings.pluginManagement.repositories {
+              maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+            }
+            settings.dependencyResolutionManagement.repositories {
+              maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }         
             }
           }
           EOF
