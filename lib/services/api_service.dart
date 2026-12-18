@@ -22,7 +22,7 @@ class ApiService {
   static const String _deviceIdKey = 'mastecut_device_id';
   static const String defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://example.com',
+    defaultValue: ' https://mastercut.onrender.com ',
   );
 
   String _normalizeUrl(String raw) {
