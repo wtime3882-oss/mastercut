@@ -16,57 +16,62 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
+
+      - name: Configure Google Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
+          allprojects {
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }     
+              google()
+              mavenCentral()
+            }
+          }
+          EOF
 
       - name: Generate Android wrapper without overwriting lib
         run: |
           if [ ! -d "android" ]; then
-            flutter create --org com.mastercut.app --project-name mastercut /tmp/mc_template
+            mkdir -p /tmp/mc_template
+            cd /tmp/mc_template
+            flutter create --org com.mastercut.app --project-name mastecut .
+            cd "$GITHUB_WORKSPACE"
             cp -r /tmp/mc_template/android ./android
             rm -rf /tmp/mc_template
           fi
 
       - name: Set MasterCut app name and launcher icon
         run: |
-          python3 -m pip install --quiet pillow
-          python3 -c '
-          import os, re, shutil
-          from PIL import Image
-
-          manifest_path = "android/app/src/main/AndroidManifest.xml"
-          with open(manifest_path, "r", encoding="utf-8") as f:
-              xml = f.read()
-          xml = re.sub(r"android:label=\"[^\"]*\"", "android:label=\"MasterCut\"", xml)
-          with open(manifest_path, "w", encoding="utf-8") as f:
-              f.write(xml)
-
-          if os.path.exists("app_icon.png"):
-              anydpi = "android/app/src/main/res/mipmap-anydpi-v26"
-              if os.path.isdir(anydpi):
-                  shutil.rmtree(anydpi)
-              sizes = {
-                  "mipmap-mdpi": 48,
-                  "mipmap-hdpi": 72,
-                  "mipmap-xhdpi": 96,
-                  "mipmap-xxhdpi": 144,
-                  "mipmap-xxxhdpi": 192,
-              }
-              src = Image.open("app_icon.png").convert("RGBA")
-              for folder, px in sizes.items():
-                  out_dir = os.path.join("android/app/src/main/res", folder)
-                  os.makedirs(out_dir, exist_ok=True)
-                  src.resize((px, px), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
-          '
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          perl -0777 -i -pe 's/android:label="[^"]*"/android:label="MasterCut"/g' "$MANIFEST"
+          if [ -f "app_icon.png" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            python3 -m pip install --break-system-packages --quiet pillow || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+            python3 -c 'import os; from PIL import Image; src = Image.open("app_icon.png").convert("RGBA"); [os.makedirs("android/app/src/main/res/" + d, exist_ok=True) or src.resize((s, s), Image.LANCZOS).save("android/app/src/main/res/" + d + "/ic_launcher.png") for d, s in [("mipmap-mdpi",48),("mipmap-hdpi",72),("mipmap-xhdpi",96),("mipmap-xxhdpi",144),("mipmap-xxxhdpi",192)]]'
+          fi
 
       - name: Install dependencies and analyze
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build release APK with retry
+        run: |
+          for attempt in 1 2 3; do
+            echo "APK build attempt $attempt"
+            if flutter build apk --release; then
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
