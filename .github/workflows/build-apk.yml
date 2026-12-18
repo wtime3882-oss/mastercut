@@ -1,4 +1,4 @@
-name: Build Mastecut Android APK
+name: Build MasterCut Android APK
 
 on:
   push:
@@ -23,10 +23,42 @@ jobs:
       - name: Generate Android wrapper without overwriting lib
         run: |
           if [ ! -d "android" ]; then
-            flutter create --org com.mastecut.app --project-name mastecut /tmp/mc_template
+            flutter create --org com.mastercut.app --project-name mastercut /tmp/mc_template
             cp -r /tmp/mc_template/android ./android
             rm -rf /tmp/mc_template
           fi
+
+      - name: Set MasterCut app name and launcher icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 -c '
+          import os, re, shutil
+          from PIL import Image
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+          xml = re.sub(r"android:label=\"[^\"]*\"", "android:label=\"MasterCut\"", xml)
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(xml)
+
+          if os.path.exists("app_icon.png"):
+              anydpi = "android/app/src/main/res/mipmap-anydpi-v26"
+              if os.path.isdir(anydpi):
+                  shutil.rmtree(anydpi)
+              sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192,
+              }
+              src = Image.open("app_icon.png").convert("RGBA")
+              for folder, px in sizes.items():
+                  out_dir = os.path.join("android/app/src/main/res", folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  src.resize((px, px), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
+          '
 
       - name: Install dependencies and analyze
         run: |
@@ -39,6 +71,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mastecut-release-apk
+          name: mastercut-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           
