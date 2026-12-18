@@ -53,6 +53,7 @@ jobs:
       - name: Set MasterCut app name and launcher icon
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
+          grep -q "android.permission.INTERNET" "$MANIFEST" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
           perl -0777 -i -pe 's/android:label="[^"]*"/android:label="MasterCut"/g' "$MANIFEST"
           if [ -f "app_icon.png" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
