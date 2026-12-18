@@ -40,11 +40,22 @@ class ClipSchema(BaseModel):
     muted: bool = False
 
 
+class AudioTrackSchema(BaseModel):
+    id: str
+    server_filename: str
+    title: str = "Audio"
+    category: str = "music"
+    timeline_offset_sec: float = 0.0
+    volume: float = 0.8
+    muted: bool = False
+
+
 class ProjectSchema(BaseModel):
     id: str
     title: str = "Untitled Edit"
     aspect_ratio: str = "9:16"
     clips: List[ClipSchema] = []
+    audio_tracks: List[AudioTrackSchema] = []
     overlay_text: str = ""
     filter_preset: str = "none"
     brightness: float = 0.0
@@ -231,7 +242,7 @@ def _run_render(job_id: str, project: ProjectSchema) -> None:
             "\n".join(f"file '{p.resolve()}'" for p in seg_files),
             encoding="utf-8",
         )
-        out_file = EXPORTS / f"{job_id}.mp4"
+        merged = EXPORTS / f"{job_id}_merged.mp4"
         subprocess.run(
             [
                 "ffmpeg",
@@ -244,10 +255,50 @@ def _run_render(job_id: str, project: ProjectSchema) -> None:
                 str(concat_list),
                 "-c",
                 "copy",
-                str(out_file),
+                str(merged),
             ],
             check=True,
         )
+
+        out_file = EXPORTS / f"{job_id}.mp4"
+        active_audio = [
+            a
+            for a in project.audio_tracks
+            if not a.muted and (UPLOADS / Path(a.server_filename).name).exists()
+        ]
+        if active_audio:
+            mix_cmd = ["ffmpeg", "-y", "-i", str(merged)]
+            filter_parts: List[str] = ["[0:a]volume=1.0[a0]"]
+            mix_labels: List[str] = ["[a0]"]
+            for i, track in enumerate(active_audio, start=1):
+                track_path = UPLOADS / Path(track.server_filename).name
+                mix_cmd += ["-i", str(track_path)]
+                delay_ms = int(max(0.0, track.timeline_offset_sec) * 1000)
+                vol = max(0.0, min(2.0, track.volume))
+                filter_parts.append(
+                    f"[{i}:a]adelay={delay_ms}|{delay_ms},volume={vol}[a{i}]"
+                )
+                mix_labels.append(f"[a{i}]")
+            filter_parts.append(
+                f"{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first[aout]"
+            )
+            mix_cmd += [
+                "-filter_complex",
+                ";".join(filter_parts),
+                "-map",
+                "0:v",
+                "-map",
+                "[aout]",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                str(out_file),
+            ]
+            subprocess.run(mix_cmd, check=True)
+        else:
+            merged.replace(out_file)
+
         JOBS[job_id] = {
             "status": "done",
             "output_url": f"/media/exports/{out_file.name}",
@@ -271,4 +322,4 @@ def get_render_status(job_id: str):
     if job_id not in JOBS:
         raise HTTPException(status_code=404, detail="Job not found")
     return JOBS[job_id]
-  
+    
