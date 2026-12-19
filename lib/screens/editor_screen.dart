@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
@@ -114,7 +113,7 @@ class _EditorScreenState extends State<EditorScreen> {
           AudioTrackItem(
             id: 'aud_${DateTime.now().millisecondsSinceEpoch}',
             serverFilename: uploaded.filename,
-            title: file.name,
+            title: picked.name,
             category: 'music',
             timelineOffsetSec: playheadSec < 0 ? 0.0 : playheadSec,
             volume: 0.8,
