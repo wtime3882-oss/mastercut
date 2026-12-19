@@ -88,15 +88,14 @@ class _EditorScreenState extends State<EditorScreen> {
       );
     }
   }
-
+  
   Future<void> _addAudioTrack() async {
     if (_uploadingAudio) return;
     try {
-      final result = await FilePicker.platform.pickFiles(type: FileType.audio);
-      if (result == null || result.files.isEmpty || !mounted) return;
-      final file = result.files.first;
-      final path = file.path;
-      if (path == null || path.isEmpty) {
+      final picked = await _picker.pickMedia();
+      if (picked == null || !mounted) return;
+      final path = picked.path;
+      if (path.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Audio file path nahi mila.')),
         );
