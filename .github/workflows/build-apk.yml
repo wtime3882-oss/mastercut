@@ -49,7 +49,71 @@ jobs:
             cp -r /tmp/mc_template/android ./android
             rm -rf /tmp/mc_template
           fi
+      - name: Add native video frame extractor to MainActivity
+        run: |
+          MAIN_KT=$(find android/app/src/main/kotlin -name "MainActivity.kt" | head -n 1)
+          PKG_LINE=$(grep "^package " "$MAIN_KT")
+          cat << EOF > "$MAIN_KT"
+          $PKG_LINE
 
+          import android.graphics.Bitmap
+          import android.media.MediaMetadataRetriever
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+          import java.io.ByteArrayOutputStream
+
+          class MainActivity : FlutterActivity() {
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mastercut/media")
+                      .setMethodCallHandler { call, result ->
+                          if (call.method == "getVideoFrame") {
+                              val path = call.argument<String>("path")
+                              val timeMs = (call.argument<Number>("timeMs")?.toLong()) ?: 0L
+                              val maxWidth = call.argument<Int>("maxWidth") ?: 140
+                              if (path.isNullOrEmpty()) {
+                                  result.success(null)
+                                  return@setMethodCallHandler
+                              }
+                              Thread {
+                                  val retriever = MediaMetadataRetriever()
+                                  try {
+                                      retriever.setDataSource(path)
+                                      val bmp = retriever.getFrameAtTime(
+                                          timeMs * 1000L,
+                                          MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                                      )
+                                      if (bmp == null) {
+                                          runOnUiThread { result.success(null) }
+                                      } else {
+                                          val scale = (maxWidth.toFloat() / bmp.width.toFloat()).coerceAtMost(1f)
+                                          val scaled = Bitmap.createScaledBitmap(
+                                              bmp,
+                                              (bmp.width * scale).toInt().coerceAtLeast(1),
+                                              (bmp.height * scale).toInt().coerceAtLeast(1),
+                                              true
+                                          )
+                                          val out = ByteArrayOutputStream()
+                                          scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
+                                          val bytes = out.toByteArray()
+                                          runOnUiThread { result.success(bytes) }
+                                      }
+                                  } catch (_: Exception) {
+                                      runOnUiThread { result.success(null) }
+                                  } finally {
+                                      try {
+                                          retriever.release()
+                                      } catch (_: Exception) {}
+                                  }
+                              }.start()
+                          } else {
+                              result.notImplemented()
+                          }
+                      }
+              }
+          }
+          EOF
       - name: Set MasterCut app name and launcher icon
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
