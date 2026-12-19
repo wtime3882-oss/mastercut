@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
@@ -36,18 +37,34 @@ class _EditorScreenState extends State<EditorScreen> {
     super.dispose();
   }
 
-  Future<void> _initActiveClip() async {
-    if (widget.project.clips.isEmpty) return;
+    Future<void> _initActiveClip() async {
+    widget.project.clips
+        .removeWhere((c) => !_api.fileExists(c.serverFilename));
+    widget.project.audioTracks
+        .removeWhere((a) => !_api.fileExists(a.serverFilename));
+
+    if (widget.project.clips.isEmpty) {
+      await _api.saveProject(widget.project);
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+
     _selectedClipIndex =
         _selectedClipIndex.clamp(0, widget.project.clips.length - 1);
     final clip = widget.project.clips[_selectedClipIndex];
-    final base = await _api.getBaseUrl();
-    final url = '$base/media/uploads/${clip.serverFilename}';
 
     await _controller?.dispose();
-    final next = VideoPlayerController.networkUrl(Uri.parse(url));
+    final next = VideoPlayerController.file(File(clip.serverFilename));
     try {
       await next.initialize();
+      final realSec = next.value.duration.inMilliseconds / 1000.0;
+      if (realSec > 0.3 &&
+          (clip.endSec > realSec ||
+              (widget.project.clips.length == 1 &&
+                  clip.startSec == 0.0 &&
+                  clip.endSec == 10.0))) {
+        clip.endSec = realSec;
+      }
       await next.setPlaybackSpeed(clip.speed.clamp(0.25, 4.0));
       await next.setVolume(clip.muted ? 0.0 : clip.volume.clamp(0.0, 1.0));
       await next.seekTo(Duration(milliseconds: (clip.startSec * 1000).round()));
